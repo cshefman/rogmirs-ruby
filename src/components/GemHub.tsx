@@ -13,7 +13,7 @@ const CY = 180;
 export interface GemHandle {
   /** gem charge + shake (on open / tap). */
   pulse: () => void;
-  /** full activation: bolt down the wire, shockwave ring, shake, flash, wire light. */
+  /** full activation: flame lick up the wire, ember burst, heat ring, shake, flash, fuse light. */
   dramatize: (key: PowerKey) => void;
 }
 
@@ -24,24 +24,50 @@ interface Props {
   flashRef: React.RefObject<HTMLDivElement>;
 }
 
-function P(cx: number, cy: number, ang: number, r: number): [number, number] {
-  const a = (ang * Math.PI) / 180;
-  return [cx + r * Math.sin(a), cy - r * Math.cos(a)];
-}
-function boltPts(x1: number, y1: number, x2: number, y2: number, seg: number, jit: number) {
+/** A smooth, wavy "flame lick" polyline that tapers to its endpoints. */
+function flamePts(x1: number, y1: number, x2: number, y2: number, seg: number, amp: number) {
   const pts: [number, number][] = [[x1, y1]];
-  const nx = -(y2 - y1);
-  const ny = x2 - x1;
-  const len = Math.hypot(nx, ny) || 1;
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len; // unit perpendicular
+  const ny = dx / len;
+  const phase = Math.random() * Math.PI * 2;
+  const dir = Math.random() < 0.5 ? 1 : -1;
   for (let i = 1; i < seg; i++) {
     const t = i / seg;
-    const mx = x1 + (x2 - x1) * t;
-    const my = y1 + (y2 - y1) * t;
-    const off = (Math.random() * 2 - 1) * jit;
-    pts.push([mx + (nx / len) * off, my + (ny / len) * off]);
+    const taper = Math.sin(t * Math.PI); // 0 at both ends, 1 in the middle
+    const off = Math.sin(t * Math.PI * 2 + phase) * amp * taper * dir;
+    pts.push([x1 + dx * t + nx * off, y1 + dy * t + ny * off]);
   }
   pts.push([x2, y2]);
   return pts;
+}
+
+const EMBER_COLORS = ["#ffe0a0", "#ffc15a", "#ff8a3c", "#ff5a2c"];
+
+/** Spawn a single rising/drifting ember (SVG circle) that floats and fades, then self-removes. */
+function spawnEmber(
+  fx: SVGSVGElement,
+  x: number,
+  y: number,
+  opts: { dx?: number; dy?: number; dur?: number; r?: number } = {},
+) {
+  const c = document.createElementNS(SVGNS, "circle");
+  const r = opts.r ?? 1.4 + Math.random() * 2.2;
+  c.setAttribute("cx", x.toFixed(1));
+  c.setAttribute("cy", y.toFixed(1));
+  c.setAttribute("r", r.toFixed(1));
+  c.setAttribute("fill", EMBER_COLORS[(Math.random() * EMBER_COLORS.length) | 0]);
+  c.setAttribute("class", "ember");
+  const dx = opts.dx ?? (Math.random() * 2 - 1) * 26;
+  const dy = opts.dy ?? -(34 + Math.random() * 54);
+  const dur = opts.dur ?? 0.9 + Math.random() * 0.8;
+  c.style.setProperty("--dx", `${dx.toFixed(1)}px`);
+  c.style.setProperty("--dy", `${dy.toFixed(1)}px`);
+  c.style.setProperty("--dur", `${dur.toFixed(2)}s`);
+  fx.appendChild(c);
+  setTimeout(() => c.remove(), dur * 1000 + 80);
 }
 
 export const GemHub = forwardRef<GemHandle, Props>(function GemHub(
@@ -88,10 +114,11 @@ export const GemHub = forwardRef<GemHandle, Props>(function GemHub(
     setTimeout(() => s.classList.remove("fire"), 680);
   }
 
-  function drawBolt(x1: number, y1: number, x2: number, y2: number) {
+  /** A flame lick that races from a node to the gem, trailing embers. */
+  function drawFlame(x1: number, y1: number, x2: number, y2: number) {
     const fx = fxRef.current;
     if (!fx) return;
-    const pts = boltPts(x1, y1, x2, y2, 7, 16);
+    const pts = flamePts(x1, y1, x2, y2, 9, 15);
     const d = "M" + pts.map((p) => p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" L ");
     const mk = (stroke: string, w: string) => {
       const p = document.createElementNS(SVGNS, "path");
@@ -100,17 +127,25 @@ export const GemHub = forwardRef<GemHandle, Props>(function GemHub(
       p.setAttribute("stroke", stroke);
       p.setAttribute("stroke-width", w);
       p.setAttribute("stroke-linecap", "round");
-      p.setAttribute("class", "bolt");
+      p.setAttribute("class", "flame");
       return p;
     };
-    const glow = mk("rgba(255,120,80,.55)", "7");
-    const core = mk("#ffe8d8", "2");
+    const glow = mk("rgba(255,80,36,.5)", "9");
+    const mid = mk("rgba(255,150,60,.85)", "4");
+    const core = mk("#fff2c8", "1.6");
     fx.appendChild(glow);
+    fx.appendChild(mid);
     fx.appendChild(core);
     setTimeout(() => {
       glow.remove();
+      mid.remove();
       core.remove();
-    }, 540);
+    }, 560);
+    // a few embers peel off the flame as it travels
+    for (let i = 0; i < 5; i++) {
+      const p = pts[1 + ((Math.random() * (pts.length - 2)) | 0)];
+      spawnEmber(fx, p[0], p[1], { dy: -(18 + Math.random() * 30), dx: (Math.random() * 2 - 1) * 16, dur: 0.6 + Math.random() * 0.5 });
+    }
   }
 
   function dramatize(key: PowerKey) {
@@ -118,24 +153,35 @@ export const GemHub = forwardRef<GemHandle, Props>(function GemHub(
     fireFlash();
     const fx = fxRef.current;
     if (fx) {
+      // heat-shimmer shockwave ring
       const ring = document.createElementNS(SVGNS, "circle");
       ring.setAttribute("cx", String(CX));
       ring.setAttribute("cy", String(CY));
       ring.setAttribute("r", "16");
       ring.setAttribute("fill", "none");
-      ring.setAttribute("stroke", "#ff9d7a");
+      ring.setAttribute("stroke", "#ff8a3c");
       ring.setAttribute("stroke-width", "3");
       ring.setAttribute("class", "ring");
       ring.style.transformOrigin = `${CX}px ${CY}px`;
       fx.appendChild(ring);
-      setTimeout(() => ring.remove(), 660);
+      setTimeout(() => ring.remove(), 680);
+      // a burst of embers erupting from the gem
+      for (let i = 0; i < 16; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const rr = Math.random() * 12;
+        spawnEmber(fx, CX + Math.cos(ang) * rr, CY + Math.sin(ang) * rr, {
+          dx: Math.cos(ang) * (14 + Math.random() * 22),
+          dy: -(20 + Math.random() * 60),
+          dur: 0.7 + Math.random() * 0.7,
+        });
+      }
     }
     const n = POWERS[key].node;
-    drawBolt((SW * n.x) / 100, (SH * n.y) / 100, CX, CY);
-    // briefly light the wire
+    drawFlame((SW * n.x) / 100, (SH * n.y) / 100, CX, CY);
+    // briefly light the wire like a fuse
     const wire = wiresRef.current?.querySelector<SVGPathElement>(`path[data-key="${key}"]`);
     if (wire) {
-      wire.setAttribute("stroke", "rgba(255,190,150,.95)");
+      wire.setAttribute("stroke", "rgba(255,170,90,.95)");
       wire.setAttribute("stroke-width", "2.6");
       setTimeout(() => {
         wire.setAttribute("stroke", "rgba(233,189,76,.32)");
@@ -146,27 +192,20 @@ export const GemHub = forwardRef<GemHandle, Props>(function GemHub(
 
   useImperativeHandle(ref, () => ({ pulse, dramatize }));
 
-  // idle ambient arcs near the gem
+  // idle ambient: embers smouldering off the gem
   useEffect(() => {
     const id = window.setInterval(() => {
       const fx = fxRef.current;
       if (!fx) return;
-      const a = Math.random() * 360;
-      const b = a + 90 + Math.random() * 120;
-      const p1 = P(CX, CY, a, 52);
-      const p2 = P(CX, CY, b, 52);
-      const pts = boltPts(p1[0], p1[1], p2[0], p2[1], 5, 9);
-      const d = "M" + pts.map((p) => p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" L ");
-      const arc = document.createElementNS(SVGNS, "path");
-      arc.setAttribute("d", d);
-      arc.setAttribute("fill", "none");
-      arc.setAttribute("stroke", "rgba(255,140,90,.5)");
-      arc.setAttribute("stroke-width", "1.4");
-      arc.setAttribute("stroke-linecap", "round");
-      arc.setAttribute("class", "bolt");
-      fx.appendChild(arc);
-      setTimeout(() => arc.remove(), 540);
-    }, 4200);
+      const count = 1 + ((Math.random() * 2) | 0);
+      for (let i = 0; i < count; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const rr = 26 + Math.random() * 26;
+        const x = CX + Math.cos(ang) * rr;
+        const y = CY + Math.sin(ang) * rr * 0.62 + 8; // bias toward the gem's lower half
+        spawnEmber(fx, x, y, { dy: -(40 + Math.random() * 46), dx: (Math.random() * 2 - 1) * 16, dur: 1.2 + Math.random() * 0.9 });
+      }
+    }, 1400);
     return () => window.clearInterval(id);
   }, []);
 

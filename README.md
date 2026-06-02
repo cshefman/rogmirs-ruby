@@ -5,8 +5,9 @@ A personal, single-character companion for the homebrew magic item **Rogmir's Ru
 and totals damage/healing with a full breakdown. Offline, local, no accounts, no backend.
 
 The Ruby **is** the interface: a faceted gem (the original item art) sits at the centre with the
-three active powers orbiting it; tapping one charges the gem, fires a forked bolt down its wire, and
-raises the activation drawer. Passive effects sit in a quiet rail beneath.
+three active powers orbiting it; tapping one charges the gem, sends a flame licking up its wire amid
+a burst of embers, and raises the activation drawer. The whole scene smoulders over an ambient
+forge-fire backdrop. Passive effects sit in a quiet rail beneath.
 
 Built by re-skinning the sibling **Mordewin's Sapphire** app — same engine, dice, state, unlock
 gates, choreography and deploy pipeline; only the character data, power dataset, gem art and palette
