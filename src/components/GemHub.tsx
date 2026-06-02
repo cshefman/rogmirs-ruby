@@ -77,6 +77,7 @@ export const GemHub = forwardRef<GemHandle, Props>(function GemHub(
   const sapphireRef = useRef<HTMLDivElement>(null);
   const wiresRef = useRef<SVGSVGElement>(null);
   const fxRef = useRef<SVGSVGElement>(null);
+  const fxOverRef = useRef<SVGSVGElement>(null); // viewport overlay that paints above the drawer
   const pressTimer = useRef<number | null>(null);
 
   // stable wire midpoint jitter per node
@@ -114,10 +115,8 @@ export const GemHub = forwardRef<GemHandle, Props>(function GemHub(
     setTimeout(() => s.classList.remove("fire"), 680);
   }
 
-  /** A flame lick that races from a node to the gem, trailing embers. */
-  function drawFlame(x1: number, y1: number, x2: number, y2: number) {
-    const fx = fxRef.current;
-    if (!fx) return;
+  /** A flame lick that races from a node to the gem, trailing embers, on the given FX layer. */
+  function drawFlame(fx: SVGSVGElement, x1: number, y1: number, x2: number, y2: number) {
     const pts = flamePts(x1, y1, x2, y2, 9, 15);
     const d = "M" + pts.map((p) => p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" L ");
     const mk = (stroke: string, w: string) => {
@@ -151,34 +150,47 @@ export const GemHub = forwardRef<GemHandle, Props>(function GemHub(
   function dramatize(key: PowerKey) {
     pulse();
     fireFlash();
-    const fx = fxRef.current;
-    if (fx) {
-      // heat-shimmer shockwave ring
+    // Activation always fires from the open drawer, so paint the burst on the
+    // viewport overlay (above the drawer) using on-screen pixel coordinates.
+    const over = fxOverRef.current;
+    const gem = sapphireRef.current;
+    if (over && gem) {
+      const gr = gem.getBoundingClientRect();
+      const gx = gr.left + gr.width / 2;
+      const gy = gr.top + gr.height / 2;
+
+      // heat-shimmer shockwave ring centred on the gem
       const ring = document.createElementNS(SVGNS, "circle");
-      ring.setAttribute("cx", String(CX));
-      ring.setAttribute("cy", String(CY));
+      ring.setAttribute("cx", gx.toFixed(1));
+      ring.setAttribute("cy", gy.toFixed(1));
       ring.setAttribute("r", "16");
       ring.setAttribute("fill", "none");
       ring.setAttribute("stroke", "#ff8a3c");
       ring.setAttribute("stroke-width", "3");
       ring.setAttribute("class", "ring");
-      ring.style.transformOrigin = `${CX}px ${CY}px`;
-      fx.appendChild(ring);
+      ring.style.transformOrigin = `${gx}px ${gy}px`;
+      over.appendChild(ring);
       setTimeout(() => ring.remove(), 680);
-      // a burst of embers erupting from the gem
-      for (let i = 0; i < 16; i++) {
+
+      // a burst of embers erupting from the gem, up and over the drawer
+      for (let i = 0; i < 20; i++) {
         const ang = Math.random() * Math.PI * 2;
         const rr = Math.random() * 12;
-        spawnEmber(fx, CX + Math.cos(ang) * rr, CY + Math.sin(ang) * rr, {
-          dx: Math.cos(ang) * (14 + Math.random() * 22),
-          dy: -(20 + Math.random() * 60),
-          dur: 0.7 + Math.random() * 0.7,
+        spawnEmber(over, gx + Math.cos(ang) * rr, gy + Math.sin(ang) * rr, {
+          dx: Math.cos(ang) * (18 + Math.random() * 30),
+          dy: -(26 + Math.random() * 84),
+          dur: 0.8 + Math.random() * 0.9,
         });
       }
+
+      // flame lick from the firing node into the gem
+      const disc = document.querySelector<HTMLElement>(`[data-node="${key}"] .disc`);
+      if (disc) {
+        const nr = disc.getBoundingClientRect();
+        drawFlame(over, nr.left + nr.width / 2, nr.top + nr.height / 2, gx, gy);
+      }
     }
-    const n = POWERS[key].node;
-    drawFlame((SW * n.x) / 100, (SH * n.y) / 100, CX, CY);
-    // briefly light the wire like a fuse
+    // briefly light the wire like a fuse (in-stage; shows once the drawer closes)
     const wire = wiresRef.current?.querySelector<SVGPathElement>(`path[data-key="${key}"]`);
     if (wire) {
       wire.setAttribute("stroke", "rgba(255,170,90,.95)");
@@ -241,6 +253,12 @@ export const GemHub = forwardRef<GemHandle, Props>(function GemHub(
         })}
       </svg>
       <svg className="fx" ref={fxRef} viewBox={`0 0 ${SW} ${SH}`} preserveAspectRatio="none" />
+      {/* viewport overlay: activation embers/flame paint here so they show over the drawer */}
+      <svg
+        className="fx-over"
+        ref={fxOverRef}
+        style={{ position: "fixed", inset: 0, width: "100vw", height: "100vh", pointerEvents: "none", zIndex: 60 }}
+      />
 
       <div className="sapphire" ref={sapphireRef} onClick={pulse} title="Rogmir's Ruby">
         <img className="gemArt" src={gemArt} alt="Rogmir's Ruby" width={156} />
@@ -258,6 +276,7 @@ export const GemHub = forwardRef<GemHandle, Props>(function GemHub(
           <div
             key={key}
             className={cls}
+            data-node={key}
             style={{
               left: `calc(${meta.node.x}% - 42px)`,
               top: `calc(${meta.node.y}% - 36px)`,
