@@ -74,7 +74,7 @@ const constructTiers = {
 };
 /** Dwemer Construct activation abilities (Superior+ adds +1d8 to each). */
 const CONSTRUCT_ABILITIES = [
-  { id: "cannon", name: "Force Cannon", baseN: 2, sides: 8, type: "force" as DamageType, heal: false, note: `30ft ranged spell attack · push 5ft` },
+  { id: "cannon", name: "Force Cannon", baseN: 2, sides: 8, type: "force" as DamageType, heal: false, note: `120ft ranged spell attack · push 5ft` },
   { id: "flame", name: "Flame Thrower", baseN: 2, sides: 8, type: "fire" as DamageType, heal: false, note: `15ft cone · DEX save DC${DC} → ½` },
   { id: "altar", name: "Protection Altar", baseN: 1, sides: 8, type: "heal" as DamageType, heal: true, note: "temp HP to allies ≤10ft" },
 ] as const;
